@@ -22,7 +22,7 @@ void SITL::TOFSenseF_I2C::update(const class Aircraft &aircraft)
 int SITL::TOFSenseF_I2C::rdwr(I2C::i2c_rdwr_ioctl_data *&data)
 {
     if (data->nmsgs != 1) {
-        abort();
+        AP_HAL::panic("TOFSenseF: only ever expect a single message from driver");
     }
 
     switch (data->msgs[0].flags) {
@@ -33,26 +33,26 @@ int SITL::TOFSenseF_I2C::rdwr(I2C::i2c_rdwr_ioctl_data *&data)
     default:
         break;
     }
-    abort();
+    AP_HAL::panic("TOFSenseF: unexpected message flags");
 }
 
 int SITL::TOFSenseF_I2C::take_reading(I2C::i2c_rdwr_ioctl_data *&data)
 {
     auto msg = data->msgs[0];
     if (msg.flags != I2C_RDWR) {
-        abort();
+        AP_HAL::panic("TOFSenseF: expected a write");
     }
 
     if (msg.len != 2) {
-        abort();
+        AP_HAL::panic("TOFSenseF: invalid write length");
     }
 
     if (msg.buf[0] != 0x24) {  // get distance
-        abort();
+        AP_HAL::panic("TOFSenseF: expected distance register");
     }
 
     if (msg.buf[1] != 0x28) {  // get signal status
-        abort();
+        AP_HAL::panic("TOFSenseF: expected signal status register");
     }
 
     reading_requested = true;
@@ -63,17 +63,17 @@ int SITL::TOFSenseF_I2C::take_reading(I2C::i2c_rdwr_ioctl_data *&data)
 int SITL::TOFSenseF_I2C::read_data(I2C::i2c_rdwr_ioctl_data *&data)
 {
     if (!reading_requested) {
-        abort();
+        AP_HAL::panic("TOFSenseF: request to read data when none requested");
     }
 
     auto msg = data->msgs[0];
 
     if (msg.flags != I2C_M_RD) {
-        abort();
+        AP_HAL::panic("TOFSenseF: expected a read");
     }
 
     if (msg.len != 8) {
-        abort();
+        AP_HAL::panic("TOFSenseF: invalid read length");
     }
 
     put_le32_ptr(&msg.buf[0], uint32_t(range*1000));  // m -> mm
