@@ -7444,6 +7444,79 @@ class AutoTestCopter(vehicle_test_suite.TestSuite):
 
         self.CopterMission()
 
+    def TakeoffAltAutoArm(self):
+        '''Test the AUTO and GUIDED takeoff altitude when home or the altitude estimate changes before takeoff'''
+        # AUTO_OPTIONS: allow arming in AUTO, take off without raising throttle
+        self.set_parameter("AUTO_OPTIONS", 3)
+        # the above-terrain mission needs terrain data
+        self.install_terrain_handlers_context()
+        target_alt = 10
+
+        def set_home(home, alt_offset_m):
+            self.run_cmd_int(
+                mavutil.mavlink.MAV_CMD_DO_SET_HOME,
+                x=home.latitude,
+                y=home.longitude,
+                z=home.altitude * 0.001 + alt_offset_m,  # mm -> m
+            )
+
+        for (description, mission_file, home_offset_m) in [
+                ("relative altitude", "copter_takeoff.txt", 0),
+                ("relative altitude, home moved before arming", "copter_takeoff.txt", 20),
+                ("altitude above terrain, home moved before arming", "copter_takeoff_agl.txt", 20),
+        ]:
+            self.start_subtest("Takeoff to %s" % description)
+            num_wp = self.load_mission(mission_file, strict=False)
+            home = self.poll_home_position()
+            if home_offset_m:
+                set_home(home, home_offset_m)
+            self.set_current_waypoint(1)
+            # the takeoff command starts as soon as AUTO is entered:
+            self.change_mode("AUTO")
+            self.wait_ready_to_arm()
+            if home_offset_m:
+                # home moves back between entering AUTO and arming, as it
+                # does when it is reset on arming after the altitude drifted
+                set_home(home, 0)
+            self.arm_vehicle()
+            self.wait_waypoint(0, num_wp-1, timeout=120)
+            self.wait_altitude(target_alt - 1, target_alt + 1, relative=True, minimum_duration=3, timeout=60)
+            self.change_mode('LAND')
+            self.wait_disarmed()
+
+        # home is reset to the current location on arming unless it is
+        # locked, which setting it above did: reboot before each of these
+        for (description, mode, auto_options) in [
+                ("AUTO taking off without raising the throttle", "AUTO", 3),
+                ("AUTO taking off on raising the throttle", "AUTO", 1),
+                ("GUIDED taking off on a takeoff command", "GUIDED", 0),
+        ]:
+            self.start_subtest("Takeoff to relative altitude, altitude drifted before arming, %s" % description)
+            self.set_parameters({
+                "AUTO_OPTIONS": auto_options,
+                "SIM_BARO_GLITCH": 0,
+            })
+            self.reboot_sitl()
+            if mode == "AUTO":
+                num_wp = self.load_mission("copter_takeoff.txt", strict=False)
+                self.set_current_waypoint(1)
+            self.change_mode(mode)
+            self.wait_ready_to_arm()
+            # make the altitude estimate drift up on the ground
+            self.set_parameter("SIM_BARO_GLITCH", 5)
+            self.wait_altitude(4, 6, relative=True, minimum_duration=2, timeout=60)
+            self.arm_vehicle()
+            if mode == "AUTO":
+                if auto_options == 1:
+                    self.set_rc(3, 1500)
+                self.wait_waypoint(0, num_wp-1, timeout=120)
+            else:
+                self.run_cmd(mavutil.mavlink.MAV_CMD_NAV_TAKEOFF, p7=target_alt)
+            self.wait_altitude(target_alt - 1, target_alt + 1, relative=True, minimum_duration=3, timeout=60)
+            self.change_mode('LAND')
+            self.zero_throttle()
+            self.wait_disarmed()
+
     def TakeoffAlt(self):
         '''Test Takeoff command altitude'''
         # Test case #1 (set target altitude to relative -10m from the ground, -10m is invalid, so it is set to 1m)
@@ -23549,6 +23622,7 @@ class AutoTestCopter(vehicle_test_suite.TestSuite):
             self.LoiterNoCompassYaw,
             self.CopterMission,
             self.TakeoffAlt,
+            self.TakeoffAltAutoArm,
             self.AutoYawDO_MOUNT_CONTROL,
             self.ParameterChecks,
             self.ModeFollow_with_FOLLOW_TARGET,
