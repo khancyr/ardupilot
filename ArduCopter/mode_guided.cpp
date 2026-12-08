@@ -159,9 +159,8 @@ bool ModeGuided::move_vehicle_on_ekf_reset() const
 // takeoff_alt_m is interpreted as alt-above-home (in m) or alt-above-terrain if a rangefinder is available
 bool ModeGuided::do_user_takeoff_start_m(float takeoff_alt_m)
 {
-    // calculate target altitude and frame (either alt-above-ekf-origin or alt-above-terrain)
-    float alt_target_m;
-    bool alt_target_terrain = false;
+    // takeoff_alt_m is above terrain if the rangefinder can measure it, else above home
+    Location::AltFrame alt_frame = Location::AltFrame::ABOVE_HOME;
 #if AP_RANGEFINDER_ENABLED
     if (wp_nav->rangefinder_used_and_healthy() &&
         wp_nav->get_terrain_source() == AC_WPNav::TerrainSource::TERRAIN_FROM_RANGEFINDER &&
@@ -170,21 +169,14 @@ bool ModeGuided::do_user_takeoff_start_m(float takeoff_alt_m)
         if (takeoff_alt_m <= copter.rangefinder_state.alt_m) {
             return false;
         }
-        // provide target altitude as alt-above-terrain
-        alt_target_m = takeoff_alt_m;
-        alt_target_terrain = true;
-    } else
+        alt_frame = Location::AltFrame::ABOVE_TERRAIN;
+    }
 #endif
-    {
-        // interpret altitude as alt-above-home
-        Location target_loc = copter.current_loc;
-        target_loc.set_alt_m(takeoff_alt_m, Location::AltFrame::ABOVE_HOME);
 
-        // provide target altitude as alt-above-ekf-origin
-        if (!target_loc.get_alt_m(Location::AltFrame::ABOVE_ORIGIN, alt_target_m)) {
-            // this should never happen but we reject the command just in case
-            return false;
-        }
+    // initialise alt for WP_NAVALT_MIN and set completion alt
+    if (!auto_takeoff.start_m(takeoff_alt_m, alt_frame)) {
+        // this should never happen but we reject the command just in case
+        return false;
     }
 
     guided_mode = SubMode::TakeOff;
@@ -194,9 +186,6 @@ bool ModeGuided::do_user_takeoff_start_m(float takeoff_alt_m)
 
     // clear i term when we're taking off
     pos_control->D_init_controller();
-
-    // initialise alt for WP_NAVALT_MIN and set completion alt
-    auto_takeoff.start_m(alt_target_m, alt_target_terrain);
 
     // record takeoff has not completed
     takeoff_complete = false;

@@ -19,12 +19,27 @@ class GCS_Copter;
 class _AutoTakeoff {
 public:
     void run();
-    void start_m(float complete_alt_m, bool is_terrain_alt);
+    // start a takeoff to target_alt_m in target_alt_frame.  Returns false if
+    // the target can't be converted, in which case the takeoff climbs
+    // target_alt_m above the current altitude
+    bool start_m(float target_alt_m, Location::AltFrame target_alt_frame);
     bool get_completion_pos_ned_m(Vector3p& pos_ned_m);
 
     bool complete;          // true when takeoff is complete
 
 private:
+    // set complete_alt_m and is_terrain_alt from the target altitude and
+    // frame, from the vehicle's current altitude.  Returns false if the
+    // target can't be converted
+    bool update_complete_alt();
+
+    // takeoff target as given to start_m, kept to update an above-home
+    // complete_alt_m until the vehicle takes off, as home can change
+    // before that (e.g. home is reset on arming)
+    float target_alt_m;
+    Location::AltFrame target_alt_frame;
+    bool target_alt_converted;  // last update_complete_alt() converted the target
+
     // altitude above-ekf-origin below which auto takeoff does not control horizontal position
     bool no_nav_active;
     float no_nav_alt_m;

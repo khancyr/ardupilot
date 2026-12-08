@@ -435,46 +435,15 @@ void ModeAuto::takeoff_start(const Location& dest_loc)
         return;
     }
 
-    // calculate current and target altitudes
-    // by default current_alt_m and alt_target_m are alt-above-EKF-origin
-    float alt_target_m;
-    bool alt_target_terrain = false;
-    float current_alt_m = pos_control->get_pos_estimate_U_m();
-    float terrain_u_m;   // terrain's altitude in m above the ekf origin
-    if ((dest_loc.get_alt_frame() == Location::AltFrame::ABOVE_TERRAIN) && wp_nav->get_terrain_U_m(terrain_u_m)) {
-        // subtract terrain offset to convert vehicle's alt-above-ekf-origin to alt-above-terrain
-        current_alt_m -= terrain_u_m;
-
-        // specify alt_target_m as alt-above-terrain
-        alt_target_m = dest_loc.alt * 0.01;
-        alt_target_terrain = true;
-    } else {
-        // set horizontal target
-        Location dest(dest_loc);
-        dest.lat = copter.current_loc.lat;
-        dest.lng = copter.current_loc.lng;
-
-        // get altitude target above EKF origin
-        if (!dest.get_alt_m(Location::AltFrame::ABOVE_ORIGIN, alt_target_m)) {
-            // this failure could only happen if take-off alt was specified as an alt-above terrain and we have no terrain data
-            LOGGER_WRITE_ERROR(LogErrorSubsystem::TERRAIN, LogErrorCode::MISSING_TERRAIN_DATA);
-            // fall back to altitude above current altitude
-            alt_target_m = current_alt_m + dest.alt * 0.01;
-        }
-    }
-
-    // sanity check target
-    float alt_target_min_m = current_alt_m + (copter.ap.land_complete ? 1.0 : 0.0);
-    alt_target_m = MAX(alt_target_m, alt_target_min_m);
-
     // initialise yaw
     auto_yaw.set_mode(AutoYaw::Mode::HOLD);
 
     // clear i term when we're taking off
     pos_control->D_init_controller();
 
-    // initialise alt for WP_NAVALT_MIN and set completion alt
-    auto_takeoff.start_m(alt_target_m, alt_target_terrain);
+    // initialise alt for WP_NAVALT_MIN and set completion alt.  The
+    // takeoff is from the current position: only the altitude is used
+    auto_takeoff.start_m(dest_loc.alt * 0.01, dest_loc.get_alt_frame());
 
     // set submode
     set_submode(SubMode::TAKEOFF);

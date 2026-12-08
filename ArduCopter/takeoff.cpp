@@ -120,6 +120,13 @@ void _AutoTakeoff::run()
     auto *pos_control = copter.pos_control;
     auto *attitude_control = copter.attitude_control;
 
+    // until the vehicle leaves the ground, keep an above-home completion
+    // altitude up to date: home is reset on arming, and the altitude
+    // estimate can drift before that.  Other frames do not depend on home
+    if (copter.ap.land_complete && target_alt_frame == Location::AltFrame::ABOVE_HOME) {
+        update_complete_alt();
+    }
+
     // if not armed set throttle to zero and exit immediately
     if (!motors->armed() || !copter.ap.auto_armed) {
         // do not spool down tradheli when on the ground with motor interlock enabled
@@ -221,11 +228,12 @@ void _AutoTakeoff::run()
     }
 }
 
-void _AutoTakeoff::start_m(float _complete_alt_m, bool _is_terrain_alt)
+bool _AutoTakeoff::start_m(float _target_alt_m, Location::AltFrame _target_alt_frame)
 {
-    // auto_takeoff_complete_alt_m is a problem if equal to auto_takeoff_start_alt_m
-    complete_alt_m = _complete_alt_m;
-    is_terrain_alt = _is_terrain_alt;
+    target_alt_m = _target_alt_m;
+    target_alt_frame = _target_alt_frame;
+    target_alt_converted = true;
+    const bool converted = update_complete_alt();
     complete = false;
     // initialise auto_takeoff_no_nav_alt_m
     const auto &g2 = copter.g2;
@@ -236,6 +244,45 @@ void _AutoTakeoff::start_m(float _complete_alt_m, bool _is_terrain_alt)
     } else {
         no_nav_active = false;
     }
+    return converted;
+}
+
+// set complete_alt_m and is_terrain_alt from the target altitude and frame.
+// By default the completion altitude is above the ekf origin
+bool _AutoTakeoff::update_complete_alt()
+{
+    bool converted = true;
+    float current_alt_m = copter.pos_control->get_pos_estimate_U_m();
+    float terrain_u_m;   // terrain's altitude in m above the ekf origin
+    if ((target_alt_frame == Location::AltFrame::ABOVE_TERRAIN) && copter.wp_nav->get_terrain_U_m(terrain_u_m)) {
+        // subtract terrain offset to convert vehicle's alt-above-ekf-origin to alt-above-terrain
+        current_alt_m -= terrain_u_m;
+        complete_alt_m = target_alt_m;
+        is_terrain_alt = true;
+    } else {
+        // take off from the current position
+        Location target_loc = copter.current_loc;
+        target_loc.set_alt_m(target_alt_m, target_alt_frame);
+        is_terrain_alt = false;
+        if (!target_loc.get_alt_m(Location::AltFrame::ABOVE_ORIGIN, complete_alt_m)) {
+            // fall back to altitude above current altitude
+            complete_alt_m = current_alt_m + target_alt_m;
+            converted = false;
+        }
+    }
+
+    // sanity check target
+    complete_alt_m = MAX(complete_alt_m, current_alt_m + (copter.ap.land_complete ? 1.0 : 0.0));
+
+    // log when the target stops converting, at the start or while waiting
+    // to take off.  This could only happen if the take-off alt was
+    // specified as an alt-above terrain and we have no terrain data
+    if (!converted && target_alt_converted) {
+        LOGGER_WRITE_ERROR(LogErrorSubsystem::TERRAIN, LogErrorCode::MISSING_TERRAIN_DATA);
+    }
+    target_alt_converted = converted;
+
+    return converted;
 }
 
 // return takeoff final target position in m from the EKF origin if takeoff has completed successfully
