@@ -1,0 +1,48 @@
+name: test ChibiOS source tables
+
+# waf builds ChibiOS from the tables in Tools/ardupilotwaf/chibios_sources.py,
+# which are copied from the ChibiOS makefiles: check them whenever ChibiOS or
+# the tables change
+on:
+  push:
+    branches: ['**']  # excludes tag pushes
+    paths:
+      - 'modules/ChibiOS'
+      - 'Tools/ardupilotwaf/chibios_sources.py'
+      - 'Tools/scripts/check_chibios_sources.py'
+      - 'Tools/scripts/check_chibios_sources.mk'
+      - 'libraries/AP_HAL_ChibiOS/hwdef/scripts/STM32*.py'
+      - '.github/workflows/test_chibios_sources.yml'
+  pull_request:
+    types: [opened, synchronize, reopened]
+    paths:
+      - 'modules/ChibiOS'
+      - 'Tools/ardupilotwaf/chibios_sources.py'
+      - 'Tools/scripts/check_chibios_sources.py'
+      - 'Tools/scripts/check_chibios_sources.mk'
+      - 'libraries/AP_HAL_ChibiOS/hwdef/scripts/STM32*.py'
+      - '.github/workflows/test_chibios_sources.yml'
+
+concurrency:
+  group: ci-${{github.workflow}}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  check-chibios-sources:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+        with:
+          submodules: 'false'
+
+      - name: Checkout ChibiOS
+        run: |
+          git submodule update --init --depth 1 modules/ChibiOS
+
+      - name: Check ChibiOS source tables
+        run: |
+          Tools/scripts/check_chibios_sources.py
