@@ -127,7 +127,9 @@ class ChibiOSHWDef(hwdef.HWDef):
         # list of WSPI devices
         self.wspi_list = []
 
-        # build flags for ChibiOS makefiles
+        # variables for the ChibiOS build: the dict holds the value of each
+        # one, the list the assignments in order, as passed to make
+        self.chibios_build = {}
         self.build_flags = []
 
         # sensor lists
@@ -146,6 +148,12 @@ class ChibiOSHWDef(hwdef.HWDef):
 
         # list of shared up timers
         self.shared_up = []
+
+    def set_chibios_build(self, name, value):
+        '''set a variable for the ChibiOS build. A later value replaces an
+        earlier one, as on the make command line'''
+        self.chibios_build[name] = value
+        self.build_flags.append('%s=%s' % (name, value))
 
     def get_mcu_lib(self, mcu):
         '''get library file for the chosen MCU'''
@@ -1022,14 +1030,14 @@ class ChibiOSHWDef(hwdef.HWDef):
             # we only support dataflash OR sdcard, so prioritize dataflash if its been explicitly configured
             f.write('#define HAL_USE_FATFS FALSE\n\n')
             f.write('#define HAL_USE_SDC FALSE\n')
-            self.build_flags.append('USE_FATFS=no')
+            self.set_chibios_build('USE_FATFS', 'no')
         elif self.have_type_prefix('SDIO'):
             f.write('// SDIO available, enable POSIX filesystem support\n')
             f.write('#define USE_POSIX\n')
             f.write('#define HAL_OS_POSIX_IO TRUE\n\n')
             f.write('#define HAL_USE_FATFS TRUE\n\n')
             f.write('#define HAL_USE_SDC TRUE\n')
-            self.build_flags.append('USE_FATFS=yes')
+            self.set_chibios_build('USE_FATFS', 'yes')
             self.env_vars['WITH_FATFS'] = "1"
         elif self.have_type_prefix('SDMMC2'):
             f.write('// SDMMC2 available, enable POSIX filesystem support\n')
@@ -1039,7 +1047,7 @@ class ChibiOSHWDef(hwdef.HWDef):
             f.write('#define HAL_USE_SDC TRUE\n')
             f.write('#define STM32_SDC_USE_SDMMC2 TRUE\n')
             f.write('#define HAL_USE_SDMMC 1\n')
-            self.build_flags.append('USE_FATFS=yes')
+            self.set_chibios_build('USE_FATFS', 'yes')
             self.env_vars['WITH_FATFS'] = "1"
         elif self.have_type_prefix('SDMMC'):
             f.write('// SDMMC available, enable POSIX filesystem support\n')
@@ -1049,7 +1057,7 @@ class ChibiOSHWDef(hwdef.HWDef):
             f.write('#define HAL_USE_SDC TRUE\n')
             f.write('#define STM32_SDC_USE_SDMMC1 TRUE\n')
             f.write('#define HAL_USE_SDMMC 1\n')
-            self.build_flags.append('USE_FATFS=yes')
+            self.set_chibios_build('USE_FATFS', 'yes')
             self.env_vars['WITH_FATFS'] = "1"
         elif self.has_sdcard_spi():
             f.write('// MMC via SPI available, enable POSIX filesystem support\n')
@@ -1059,12 +1067,12 @@ class ChibiOSHWDef(hwdef.HWDef):
             f.write('#define HAL_USE_MMC_SPI TRUE\n')
             f.write('#define HAL_USE_SDC FALSE\n')
             f.write('#define HAL_SDCARD_SPI_HOOK TRUE\n')
-            self.build_flags.append('USE_FATFS=yes')
+            self.set_chibios_build('USE_FATFS', 'yes')
             self.env_vars['WITH_FATFS'] = "1"
         else:
             f.write('#define HAL_USE_FATFS FALSE\n\n')
             f.write('#define HAL_USE_SDC FALSE\n')
-            self.build_flags.append('USE_FATFS=no')
+            self.set_chibios_build('USE_FATFS', 'no')
         if 'OTG1' in self.bytype:
             if self.get_mcu_config('STM32_OTG2_IS_OTG1', False) is not None:
                 f.write('#define STM32_USB_USE_OTG2                  TRUE\n')
@@ -1086,7 +1094,7 @@ class ChibiOSHWDef(hwdef.HWDef):
 #define USB_MSD_THREAD_WA_SIZE 1024
 #define USB_USE_WAIT TRUE
 ''')
-            self.build_flags.append('USE_USB_MSD=yes')
+            self.set_chibios_build('USE_USB_MSD', 'yes')
 
         if 'ETH1' in self.bytype:
             self.enable_networking(f)
@@ -1324,7 +1332,7 @@ class ChibiOSHWDef(hwdef.HWDef):
 
         # setup build variables
         for v in build_info.keys():
-            self.build_flags.append('%s=%s' % (v, build_info[v]))
+            self.set_chibios_build(v, build_info[v])
 
         heap_enabled = self.get_boolean_define('CH_CFG_USE_HEAP')
 
@@ -1533,7 +1541,7 @@ INCLUDE common_mixf.ld
 ''' % (flash_base, flash_length, ext_flash_base, ext_flash_length, ram0_start, ram0_len))
         else:
             self.env_vars['HAS_EXTERNAL_FLASH_SECTIONS'] = 1
-            self.build_flags.append('COPY_VECTORS_TO_RAM=yes')
+            self.set_chibios_build('COPY_VECTORS_TO_RAM', 'yes')
             f.write('''/* generated ldscript.ld */
 MEMORY
 {
@@ -1789,7 +1797,7 @@ INCLUDE common.ld
                     f.write('#define AP_FILESYSTEM_LITTLEFS_FLASH_TYPE AP_FILESYSTEM_FLASH_W25NXX\n')
                 elif len(a) > 1 and a[1].startswith('jedec_nor'):
                     f.write('#define AP_FILESYSTEM_LITTLEFS_FLASH_TYPE AP_FILESYSTEM_FLASH_JEDEC_NOR\n')
-                self.build_flags.append('USE_FATFS=no')
+                self.set_chibios_build('USE_FATFS', 'no')
                 self.env_vars['WITH_LITTLEFS'] = "1"
 
     def write_board_validate_macro(self, f):
@@ -3296,8 +3304,10 @@ Please run: Tools/scripts/build_bootloaders.py %s
         # exist in the same directory as the ldscript.ld file we generate.
         self.copy_common_linkerscript(self.get_output_path("common.ld"))
 
-        # CHIBIOS_BUILD_FLAGS is passed to the ChibiOS makefile
+        # CHIBIOS_BUILD_FLAGS is passed to the ChibiOS makefile;
+        # CHIBIOS_BUILD holds the same variables, one value each
         self.env_vars['CHIBIOS_BUILD_FLAGS'] = ' '.join(self.build_flags)
+        self.env_vars['CHIBIOS_BUILD'] = dict(self.chibios_build)
 
 
 if __name__ == '__main__':
