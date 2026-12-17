@@ -816,7 +816,38 @@ def _select_programs_from_group(bld):
             else:
                 bld.targets = name
 
+_option_parser = None
+
+# options that say how waf runs rather than what it builds
+_RUN_OPTIONS = ('jobs', 'colors', 'prefix', 'bindir', 'libdir', 'destdir', 'out', 'top', 'verbose',
+                'progress_bar', 'targets', 'files', 'zones', 'keep', 'pyc', 'pyo')
+
+@conf
+def ap_changed_options(ctx):
+    '''the configure options of this build that differ from their defaults,
+    as a sorted list of (name, value)'''
+    defaults = {}
+    if _option_parser is not None:
+        defaults = vars(_option_parser.get_default_values())
+    options = ctx.env.OPTIONS or {}
+    changed = []
+    for k in sorted(options):
+        v = options[k]
+        if k in _RUN_OPTIONS or k.startswith('no_lock'):
+            continue
+        if k in defaults:
+            d = defaults[k]
+            if str(v) == str(d) or (v in (None, False, '') and d in (None, False, '', 'None')):
+                continue
+        elif v in (None, False, '', 0, []):
+            continue
+        changed.append((k, v))
+    return changed
+
 def options(opt):
+    global _option_parser
+    # kept to find the defaults of the options added after this point too
+    _option_parser = opt.parser
     opt.ap_groups = {
         'configure': opt.add_option_group('Ardupilot configure options'),
         'linux': opt.add_option_group('Linux boards configure options'),

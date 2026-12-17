@@ -16,6 +16,7 @@ import re
 import pickle
 import struct
 import base64
+import json
 import subprocess
 import traceback
 
@@ -730,6 +731,8 @@ def configure(cfg):
         traceback.print_exc()
         cfg.fatal("Failed to process hwdef.dat")
     hal_common.process_hwdef_results(cfg, hwdef_obj)
+    # every hwdef file read, includes too, for the SBOM build record
+    env.HWDEF_FILES = sorted(hwdef_obj.loaded_files)
 
     if env.IOMCU_BOOTLOADER:
         # The F1 IOMCU ABI leaves only 4 KiB for ChibiOS and the protocol.
@@ -966,3 +969,71 @@ def build(bld):
 
     for w in wraplist:
         bld.env.LINKFLAGS += ['-Wl,--wrap,%s' % w]
+
+    if bld.cmd not in ('clean', 'list'):
+        # the record is made last, once the flags of the build are final
+        bld.env.SBOM_BUILD_RECORD = json.dumps(sbom_build_record(bld), indent=1, sort_keys=True, default=str) + '\n'
+        bld(
+            # sbom_build.json: what Tools/scripts/generate_sbom.py needs to
+            # know about this build; rewritten when any of it changes
+            name='sbom_build_record',
+            rule=write_sbom_build_record,
+            vars=['SBOM_BUILD_RECORD'],
+            group='dynamic_sources',
+            target=bld.bldnode.find_or_declare('sbom_build.json'),
+        )
+
+# configuration and flags of the board build, as waf uses them for every
+# object; the command of each object is in compile_commands.json
+SBOM_RECORD_ENV = ['APJ_BOARD_ID', 'APJ_BOARD_TYPE', 'CORTEX', 'BOARD_FLASH_SIZE', 'CPU_FLAGS', 'CFLAGS',
+                   'CXXFLAGS', 'LINKFLAGS', 'DEFINES', 'LIB', 'CHIBIOS_BUILD_FLAGS', 'HWDEF', 'HWDEF_EXTRA',
+                   'HWDEF_FILES', 'CC', 'CXX', 'LINK_CXX', 'CC_VERSION', 'ROMFS_FILES']
+
+def write_sbom_build_record(tsk):
+    tsk.outputs[0].write(tsk.env.SBOM_BUILD_RECORD)
+
+def sbom_build_record(bld):
+    '''the facts of this build an SBOM of its firmware is made from: the
+    commits of the source tree and of every submodule, the compiler, the
+    configure options and the flags'''
+    from waflib.Context import WAFVERSION
+    srcroot = bld.srcnode.abspath()
+
+    def git(args, cwd=srcroot):
+        try:
+            return bld.cmd_and_log([bld.env.get_flat('GIT')] + args, quiet=Context.BOTH, cwd=cwd).strip()
+        except Errors.WafError:
+            return None
+
+    submodules = {}
+    for line in (git(['ls-tree', '-r', 'HEAD', 'modules']) or '').splitlines():
+        meta, path = line.split('\t', 1)
+        _, kind, pinned = meta.split()
+        if kind != 'commit':
+            continue
+        checkout = os.path.join(srcroot, path)
+        commit = git(['rev-parse', 'HEAD'], cwd=checkout) if os.path.exists(os.path.join(checkout, '.git')) else None
+        submodules[path] = dict(commit=commit, pinned=pinned)
+
+    compiler = Utils.to_list(bld.env.LINK_CXX or bld.env.CXX)
+    try:
+        ident = bld.cmd_and_log(compiler + ['--version'], quiet=Context.BOTH).splitlines()[0].strip()
+    except (Errors.WafError, IndexError):
+        ident = None
+
+    status = git(['status', '--porcelain', '--untracked-files=no', '--ignore-submodules=dirty'])
+    return dict(
+        format='ardupilot-sbom-build-record',
+        version=1,
+        board=bld.env.BOARD,
+        srcroot=srcroot,
+        builddir=bld.bldnode.abspath(),
+        ardupilot=dict(commit=git(['rev-parse', 'HEAD']),
+                       dirty=None if status is None else bool(status),
+                       ap_version=dict((k, v.strip('"')) for k, v in bld.env.AP_VERSION_ITEMS)),
+        submodules=submodules,
+        waf=dict(version=WAFVERSION),
+        compiler=dict(driver=compiler, ident=ident),
+        configure_options=bld.ap_changed_options(),
+        env=dict((k, bld.env[k]) for k in SBOM_RECORD_ENV if k in bld.env),
+    )
