@@ -98,17 +98,11 @@ AGENTS = {
     "picolibc": "https://github.com/picolibc/picolibc",
     "DroneCAN": "https://dronecan.github.io",
     "MAVLink": "https://mavlink.io",
-    "Lua.org, PUC-Rio": "https://www.lua.org",
-    "Sagetech": "https://sagetech.com",
     "Free Software Foundation": "https://gcc.gnu.org",
     "newlib": "https://sourceware.org/newlib/",
     "lwIP": "https://savannah.nongnu.org/projects/lwip/",
     "littlefs": "https://github.com/littlefs-project/littlefs",
     "eProsima": "https://github.com/eProsima",
-    "Loup Vaillant": "https://monocypher.org",
-    "Adam Green": "https://github.com/adamgreen",
-    "Paul Sokolovsky": "https://github.com/pfalcon/uzlib",
-    "Horizon Hobby": "https://github.com/SpektrumRC",
 }
 
 # ---------------------------------------------------------------------------
@@ -126,6 +120,10 @@ AGENTS = {
 # header_check: regex every linked source file of the component must match
 #               in its first lines, to catch a file assigned to the wrong
 #               component
+#
+# Libraries vendored in the ArduPilot tree are described by a manifest next
+# to them, libraries/**/<name>.vendor.json (see load_vendor_manifests), and
+# become components placed before the ArduPilot one.
 
 COMPONENTS = [
     dict(key="dronecan-generated",
@@ -262,76 +260,6 @@ COMPONENTS = [
          version=("git", "modules/Micro-CDR"),
          repo=("https://github.com/ardupilot/Micro-CDR", "modules/Micro-CDR"),
          license="Apache-2.0"),
-    dict(key="lua",
-         name="Lua",
-         prefixes=["libraries/AP_Scripting/lua/"],
-         repo=("https://github.com/ArduPilot/ardupilot", "."),
-         supplier="Lua.org, PUC-Rio", purpose="library",
-         version=("regex", "libraries/AP_Scripting/lua/src/lua.h",
-                  r'LUA_VERSION_MAJOR\s+"(\d+)".*?LUA_VERSION_MINOR\s+"(\d+)".*?LUA_VERSION_RELEASE\s+"(\d+)"'),
-         homepage="https://www.lua.org",
-         copyright_files=[("libraries/AP_Scripting/lua/src/lua.h", 0)],
-         license="MIT",
-         comment="Vendored in the ArduPilot tree with ArduPilot changes."),
-    dict(key="sagetech-sdk",
-         name="Sagetech MXS SDK",
-         prefixes=["libraries/AP_ADSB/sagetech-sdk/"],
-         repo=("https://github.com/ArduPilot/ardupilot", "."),
-         supplier="Sagetech", purpose="library",
-         version=("git-path", "libraries/AP_ADSB/sagetech-sdk"),
-         license="Apache-2.0",
-         comment="Vendored in the ArduPilot tree."),
-    dict(key="cmsis-dsp",
-         name="CMSIS-DSP",
-         prefixes=["libraries/AP_GyroFFT/CMSIS_5/"],
-         repo=("https://github.com/ArduPilot/ardupilot", "."),
-         supplier="Arm", purpose="library",
-         version=("regex", "libraries/AP_GyroFFT/CMSIS_5/include/arm_math.h", r"@version\s+V([0-9.]+)"),
-         copyright_files=[("libraries/AP_GyroFFT/CMSIS_5/include/arm_math.h", 20)],
-         homepage="https://github.com/ARM-software/CMSIS_5",
-         license="Apache-2.0",
-         prebuilt=True,
-         comment="Prebuilt library from CMSIS 5.6.0, vendored in the ArduPilot tree."),
-    dict(key="monocypher",
-         name="Monocypher",
-         prefixes=["libraries/AP_CheckFirmware/monocypher."],
-         repo=("https://github.com/ArduPilot/ardupilot", "."),
-         supplier="Loup Vaillant", purpose="library",
-         version=("regex", "libraries/AP_CheckFirmware/monocypher.h", r"Monocypher version ([0-9.]+)"),
-         homepage="https://monocypher.org",
-         license="BSD-2-Clause OR CC0-1.0",
-         comment="Vendored in the ArduPilot tree."),
-    dict(key="uzlib",
-         name="uzlib",
-         prefixes=["libraries/AP_ROMFS/tinf"],
-         repo=("https://github.com/ArduPilot/ardupilot", "."),
-         supplier="Paul Sokolovsky", purpose="library",
-         version=("git-path", "libraries/AP_ROMFS/tinflate.cpp"),
-         homepage="https://github.com/pfalcon/uzlib",
-         license="Zlib",
-         header_check=r"provided 'as-is'|uzlib",
-         comment="Inflate library (uzlib, based on Joergen Ibsen's tinf), vendored in the ArduPilot tree."),
-    dict(key="crashcatcher",
-         name="CrashCatcher",
-         prefixes=["libraries/AP_HAL_ChibiOS/CrashCatcher.",
-                   "libraries/AP_HAL_ChibiOS/hwdef/common/CrashCatcher"],
-         repo=("https://github.com/ArduPilot/ardupilot", "."),
-         supplier="Adam Green", purpose="library",
-         version=("git-path", "libraries/AP_HAL_ChibiOS/CrashCatcher.cpp"),
-         homepage="https://github.com/adamgreen/CrashCatcher",
-         license="Apache-2.0",
-         header_check=r"Apache License",
-         comment="Hard fault handler, vendored in the ArduPilot tree with ArduPilot changes."),
-    dict(key="srxl2",
-         name="Spektrum SRXL2 library",
-         prefixes=["libraries/AP_RCProtocol/spm_srxl"],
-         repo=("https://github.com/ArduPilot/ardupilot", "."),
-         supplier="Horizon Hobby", purpose="library",
-         version=("git-path", "libraries/AP_RCProtocol/spm_srxl.cpp"),
-         homepage="https://github.com/SpektrumRC/SRXL2",
-         license="MIT",
-         header_check=r"MIT License",
-         comment="Vendored in the ArduPilot tree."),
     dict(key="ardupilot",
          name="ArduPilot",
          prefixes=["libraries/", "Tools/", "ArduCopter/", "ArduPlane/", "Rover/", "ArduSub/",
@@ -389,16 +317,6 @@ PACKAGE_IDS = {
     "littlefs": ["pkg:github/ArduPilot/littlefs@{commit}"],
     "micro-xrce-dds-client": ["pkg:github/ardupilot/Micro-XRCE-DDS-Client@{commit}"],
     "micro-cdr": ["pkg:github/ardupilot/Micro-CDR@{commit}"],
-    "lua": ["pkg:generic/lua@{version}", "pkg:github/ArduPilot/ardupilot@{commit}#libraries/AP_Scripting/lua",
-            "cpe:2.3:a:lua:lua:{version}:*:*:*:*:*:*:*"],
-    "sagetech-sdk": ["pkg:github/ArduPilot/ardupilot@{commit}#libraries/AP_ADSB/sagetech-sdk"],
-    "cmsis-dsp": ["pkg:github/ARM-software/CMSIS_5@5.6.0",
-                  "pkg:github/ArduPilot/ardupilot@{commit}#libraries/AP_GyroFFT/CMSIS_5"],
-    "monocypher": ["pkg:github/LoupVaillant/Monocypher@{version}",
-                   "pkg:github/ArduPilot/ardupilot@{commit}#libraries/AP_CheckFirmware"],
-    "uzlib": ["pkg:github/ArduPilot/ardupilot@{commit}#libraries/AP_ROMFS/tinflate.cpp"],
-    "crashcatcher": ["pkg:github/ArduPilot/ardupilot@{commit}#libraries/AP_HAL_ChibiOS/CrashCatcher.cpp"],
-    "srxl2": ["pkg:github/ArduPilot/ardupilot@{commit}#libraries/AP_RCProtocol/spm_srxl.cpp"],
     "ardupilot": ["pkg:github/ArduPilot/ardupilot@{commit}"],
     "libgcc": ["pkg:generic/gcc@{version}#libgcc", "cpe:2.3:a:gnu:gcc:{version}:*:*:*:*:*:*:*"],
     "libstdcxx": ["pkg:generic/gcc@{version}#libstdc%2B%2B-v3", "cpe:2.3:a:gnu:gcc:{version}:*:*:*:*:*:*:*"],
@@ -445,7 +363,7 @@ LICENSE_REFS = {
 # GPL-3.0-or-later. Every linked ArduPilot file (or header it includes)
 # whose header names another licence must be listed here, so that code
 # taken from elsewhere is reviewed once. Whole third-party libraries are
-# components of their own instead (see COMPONENTS).
+# components of their own instead (see COMPONENTS and the vendor manifests).
 # path: SPDX expression of every notice in the file, as reviewed
 ARDUPILOT_FILE_LICENSES = {
     # avr-libc
@@ -634,6 +552,95 @@ class SbomError(Exception):
     pass
 
 
+VENDOR_MANIFEST_KEYS = {
+    # key: required
+    "name": True, "supplier": True, "homepage": True, "upstream_url": True, "version": True,
+    "upstream_commit": True, "license": True, "copyright": True, "files": True, "local_changes": True,
+    "purl": True, "cpe": False, "notes": False,
+}
+
+
+def glob_regex(pattern):
+    '''regex of a path glob: ** matches any path, * and ? do not cross /'''
+    out = ""
+    i = 0
+    while i < len(pattern):
+        if pattern.startswith("**", i):
+            out += ".*"
+            i += 2
+        elif pattern[i] == "*":
+            out += "[^/]*"
+            i += 1
+        elif pattern[i] == "?":
+            out += "[^/]"
+            i += 1
+        else:
+            out += re.escape(pattern[i])
+            i += 1
+    return re.compile(out + r"\Z")
+
+
+def load_vendor_manifests(srcroot):
+    '''components of the libraries vendored in the tree, from their
+    libraries/**/<name>.vendor.json manifests:
+
+      name, homepage, upstream_url, local_changes: text
+      supplier: {"name": ..., "url": ...}, the creator of the library
+      version, upstream_commit, purl: text, or null when not established
+      license: SPDX expression; copyright: list of statements
+      files: globs relative to the source tree (** crosses directories)
+      cpe, notes: optional
+    '''
+    components = []
+    for root, dirs, files in os.walk(os.path.join(srcroot, "libraries")):
+        dirs.sort()
+        for fname in sorted(files):
+            if not fname.endswith(".vendor.json"):
+                continue
+            path = os.path.join(root, fname)
+            rel = os.path.relpath(path, srcroot)
+            try:
+                with open(path) as f:
+                    m = json.load(f)
+            except (OSError, ValueError) as e:
+                raise SbomError("cannot read %s: %s" % (rel, e))
+            missing = [k for k, required in VENDOR_MANIFEST_KEYS.items() if required and k not in m]
+            unknown = [k for k in m if k not in VENDOR_MANIFEST_KEYS]
+            if missing or unknown:
+                raise SbomError("%s: missing keys %s, unknown keys %s" % (rel, missing, unknown))
+            # where the copy is kept, for its ArduPilot package URL
+            subpath = m["files"][0]
+            if subpath.endswith("/**"):
+                subpath = subpath[:-3]
+            ids = [x for x in (m["purl"], "pkg:github/ArduPilot/ardupilot@{commit}#" + subpath, m.get("cpe")) if x]
+            comment = "Vendored in the ArduPilot tree"
+            if m["upstream_commit"]:
+                comment += " from %s commit %s" % (m["upstream_url"], m["upstream_commit"])
+            else:
+                comment += " from %s" % m["upstream_url"]
+            comment += ". " + m["local_changes"]
+            components.append(dict(
+                key=fname[:-len(".vendor.json")],
+                name=m["name"],
+                patterns=[glob_regex(g) for g in m["files"]],
+                supplier=m["supplier"]["name"],
+                supplier_url=m["supplier"]["url"],
+                purpose="library",
+                # without a version of its own, BSI TR-03183-2 asks for the modification date
+                version=m["version"] or ("git-path", [g[:-3] if g.endswith("/**") else g for g in m["files"]]
+                                         + [":(exclude)" + rel]),
+                repo=("https://github.com/ArduPilot/ardupilot", "."),
+                upstream=(m["upstream_url"], m["upstream_commit"]),
+                homepage=m["homepage"],
+                copyright=list(m["copyright"]),
+                license=m["license"],
+                license_check=True,
+                ids=ids,
+                manifest=rel,
+                comment=comment))
+    return components
+
+
 def warn(msg):
     print("generate_sbom: warning: %s" % msg, file=sys.stderr)
 
@@ -819,6 +826,14 @@ class Generator:
         self.problems = []      # failures under --strict
         self.waf_env = self._read_waf_env()
         self.git_cache = {}
+        # the vendored libraries come before the ArduPilot component, which
+        # claims everything else in the tree
+        vendored = load_vendor_manifests(self.srcroot)
+        last = [c["key"] for c in COMPONENTS].index("ardupilot")
+        self.components = COMPONENTS[:last] + vendored + COMPONENTS[last:]
+        self.agents = dict(AGENTS)
+        for c in vendored:
+            self.agents.setdefault(c["supplier"], c["supplier_url"])
 
     # -- helpers ------------------------------------------------------------
     def problem(self, msg):
@@ -1030,10 +1045,13 @@ class Generator:
 
     # -- components ---------------------------------------------------------
     def component_for(self, canonical):
-        for comp in COMPONENTS:
-            for prefix in comp["prefixes"]:
+        for comp in self.components:
+            for prefix in comp.get("prefixes", []):
                 if canonical == prefix or canonical.startswith(prefix):
                     return comp.get("merge_into", comp["key"])
+            for pattern in comp.get("patterns", []):
+                if pattern.match(canonical):
+                    return comp["key"]
         return None
 
     def toolchain_component(self, archive_abs):
@@ -1128,7 +1146,7 @@ class Generator:
                         self.symbol_deps.setdefault(a, set()).add(b)
 
     def comp_def(self, key):
-        for comp in COMPONENTS:
+        for comp in self.components:
             if comp["key"] == key:
                 return comp
         for lib in TOOLCHAIN_LIBS:
@@ -1143,7 +1161,16 @@ class Generator:
     # -- licences -----------------------------------------------------------
     def check_headers(self):
         for key, c in self.comp.items():
-            pattern = self.comp_def(key).get("header_check")
+            d = self.comp_def(key)
+            if d.get("license_check") and c["objects"]:
+                # every licence a linked file names must be in the manifest's
+                allowed = license_ids(d["license"])
+                for src in sorted(c["sources"]):
+                    for lic in self.header_licenses(self.source_path(src)):
+                        if not license_ids(lic) <= allowed:
+                            self.problem("%s names licence %s, not in %s of %s" % (
+                                src, lic, d["license"], d["manifest"]))
+            pattern = d.get("header_check")
             if not pattern or not c["objects"]:
                 continue
             for src in sorted(c["sources"]):
@@ -1364,9 +1391,10 @@ class Generator:
                 text = ' '.join(text.split())
                 if 12 < len(text) < 200 and text not in statements:
                     statements.append(text)
-        # the project's own statement, from the licence or header files named
-        # in the component table, comes first; then those of its files
-        project = []
+        # the project's own statement, from its manifest or the licence or
+        # header files named in the component table, comes first; then
+        # those of its files
+        project = list(self.comp_def(key).get("copyright", []))
         for relpath, nlines in self.comp_def(key).get("copyright_files", []):
             try:
                 with open(os.path.join(self.srcroot, relpath), 'r', errors='replace') as f:
@@ -1393,7 +1421,8 @@ class Generator:
                 return commit[:12] if commit else "NOASSERTION"
             if kind == "git-path":
                 # no version of its own: BSI TR-03183-2 asks for the modification date
-                stamp = run_git(self.srcroot, ["log", "-1", "--format=%ct", "--", arg])
+                paths = arg if isinstance(arg, list) else [arg]
+                stamp = run_git(self.srcroot, ["log", "-1", "--format=%ct", "--"] + paths)
                 if not stamp:
                     return "NOASSERTION"
                 if run_git(self.srcroot, ["rev-parse", "--is-shallow-repository"]) == "true":
@@ -1655,7 +1684,7 @@ class Generator:
             if name in ids:
                 return ids[name]
             el = dict(type="Organization", spdxId=spdx_id("Organization", name), name=name)
-            url = AGENTS.get(name)
+            url = self.agents.get(name)
             if url:
                 el["externalIdentifier"] = [dict(type="ExternalIdentifier", externalIdentifierType="urlScheme",
                                                  identifier=url)]
@@ -1694,7 +1723,10 @@ class Generator:
             '''software_packageUrl and externalIdentifier of a package'''
             purl = None
             ext = []
-            for template in PACKAGE_IDS.get(key, []):
+            templates = PACKAGE_IDS.get(key, [])
+            if key in [c["key"] for c in self.components]:
+                templates = self.comp_def(key).get("ids", templates)
+            for template in templates:
                 value = template.format(version=version, commit=commit or "", ardupilot=head)
                 if "@#" in value or value.endswith("@") or "NOASSERTION" in value:
                     continue
@@ -1850,6 +1882,11 @@ class Generator:
                                          locator=["git+%s@%s" % (repo[0], commit)]))
                     ext_refs.append(dict(type="ExternalRef", externalRefType="sourceArtifact",
                                          locator=["%s/tree/%s" % (repo[0], commit)]))
+            if d.get("upstream"):
+                url, ucommit = d["upstream"]
+                ext_refs.append(dict(type="ExternalRef", externalRefType="vcs",
+                                     locator=["git+%s@%s" % (url, ucommit) if ucommit else "git+%s" % url],
+                                     comment="upstream source of the vendored copy"))
             if d.get("generator"):
                 gcommit = self.git_commit(d["generator"][1])
                 if gcommit:
@@ -2020,7 +2057,7 @@ class Generator:
         return {"@context": SPDX_CONTEXT, "@graph": graph}
 
     def ordered_components(self):
-        order = [c["key"] for c in COMPONENTS] + [t["key"] for t in TOOLCHAIN_LIBS]
+        order = [c["key"] for c in self.components] + [t["key"] for t in TOOLCHAIN_LIBS]
         return [k for k in order if k in self.comp and self.in_firmware(k)]
 
     def component_stats(self, key):
@@ -2129,6 +2166,11 @@ def toolchain_distribution(ident):
     return None
 
 
+def license_ids(expr):
+    '''the licence and exception identifiers of an SPDX expression'''
+    return set(re.findall(r'[A-Za-z0-9.+-]+', expr)) - {"AND", "OR", "WITH"}
+
+
 def combine_licenses(exprs):
     '''AND of several SPDX expressions, without duplicate terms'''
     seen = []
@@ -2197,8 +2239,8 @@ def main():
     parser.add_argument("--report", action="store_true", help="print a summary of the components")
     args = parser.parse_args()
 
-    gen = Generator(args)
     try:
+        gen = Generator(args)
         gen.analyse()
         gen.check_headers()
         doc = gen.build_document()
