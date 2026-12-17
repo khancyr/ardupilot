@@ -1,0 +1,25 @@
+{
+    "name": "CrashCatcher",
+    "supplier": {
+        "name": "Adam Green",
+        "url": "https://github.com/adamgreen"
+    },
+    "homepage": "https://github.com/adamgreen/CrashCatcher",
+    "upstream_url": "https://github.com/adamgreen/CrashCatcher",
+    "version": null,
+    "upstream_commit": "4cf6e11df3a081b0f573a7834ed8e1e4000af73e",
+    "license": "Apache-2.0",
+    "copyright": [
+        "Copyright (C) 2018 Adam Green (https://github.com/adamgreen)",
+        "Copyright (C) 2017-2019 Adam Green (https://github.com/adamgreen)",
+        "Copyright (C) 2019 Adam Green (https://github.com/adamgreen)"
+    ],
+    "files": [
+        "libraries/AP_HAL_ChibiOS/CrashCatcher.cpp",
+        "libraries/AP_HAL_ChibiOS/CrashCatcher.h",
+        "libraries/AP_HAL_ChibiOS/hwdef/common/CrashCatcher_armv7m_asm.S"
+    ],
+    "local_changes": "Core/src/CrashCatcher.c, Core/src/CrashCatcher_armv7m.S and include/CrashCatcher.h, adapted for ArduPilot and moved in-tree in e644fdad79; later changed in e8c7f25e53 and 00af4edc6a.",
+    "purl": null,
+    "notes": "Upstream has no release tags. Before e644fdad79 the build compiled these files from the modules/CrashDebug submodule (ardupilot/CrashDebug 599965086437137ec0fe66e185611f43f335f889), whose CrashCatcher submodule was at upstream_commit. The in-tree files are adapted, so the package URL is ArduPilot's."
+}
