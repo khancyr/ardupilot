@@ -1,0 +1,23 @@
+{
+    "name": "uzlib",
+    "supplier": {
+        "name": "Paul Sokolovsky",
+        "url": "https://github.com/pfalcon/uzlib"
+    },
+    "homepage": "https://github.com/pfalcon/uzlib",
+    "upstream_url": "https://github.com/pfalcon/uzlib",
+    "version": null,
+    "upstream_commit": "f57a277c0fab854b6927413b73d4ed88507b22f5",
+    "license": "Zlib",
+    "copyright": [
+        "Copyright (c) 2003 by Joergen Ibsen / Jibz",
+        "Copyright (c) 2014-2016 by Paul Sokolovsky"
+    ],
+    "files": [
+        "libraries/AP_ROMFS/tinflate.cpp",
+        "libraries/AP_ROMFS/tinf.h"
+    ],
+    "local_changes": "src/tinflate.c and src/tinf.h added in c3db5c3da2 as tinflate.cpp and tinf.h, with changes for a C++ build (static tables, casts) and uzlib_uncompress_chksum() disabled; error handling fixed in d1334fab73 and a range check in 1c74f14162.",
+    "purl": "pkg:github/pfalcon/uzlib@f57a277c0fab854b6927413b73d4ed88507b22f5",
+    "notes": "The files match upstream_commit (2018-07-07, between tags v2.1.1 and v2.9) apart from the changes listed. Later upstream fixes to the inflater, such as b4eb23c and 66d3fb4, are not in this copy."
+}
