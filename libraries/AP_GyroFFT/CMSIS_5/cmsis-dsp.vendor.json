@@ -1,0 +1,22 @@
+{
+    "name": "CMSIS-DSP",
+    "supplier": {
+        "name": "Arm",
+        "url": "https://www.arm.com"
+    },
+    "homepage": "https://github.com/ARM-software/CMSIS_5",
+    "upstream_url": "https://github.com/ARM-software/CMSIS_5",
+    "version": "1.6.0",
+    "upstream_commit": "b5f0603d6a584d1724d952fd8b0737458b90d62b",
+    "license": "Apache-2.0",
+    "copyright": [
+        "Copyright (c) 2010-2019 Arm Limited or its affiliates. All rights reserved.",
+        "Copyright (C) 2010-2017 ARM Limited or its affiliates. All rights reserved."
+    ],
+    "files": [
+        "libraries/AP_GyroFFT/CMSIS_5/**"
+    ],
+    "local_changes": "Prebuilt GCC libraries (CMSIS/DSP/Lib/GCC) and DSP headers of CMSIS 5.6.0, added in 7d36bc4422. arm_status is renamed cmsis_arm_status in arm_math.h (4f915fa5b1) to avoid a shadowing error; the libraries are unmodified.",
+    "purl": "pkg:github/ARM-software/CMSIS_5@5.6.0",
+    "notes": "CMSIS-DSP V1.6.0 (arm_math.h) as released in CMSIS 5.6.0, whose tag 5.6.0 is upstream_commit. The six libraries match the tag's Git LFS objects by SHA-256 and the three headers matched the tag's files when added."
+}
