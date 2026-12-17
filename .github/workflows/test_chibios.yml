@@ -203,3 +203,27 @@ jobs:
       - uses: ./.github/actions/save-ccache
         with:
           key-suffix: ${{ matrix.config }}-${{ matrix.toolchain }}-${{ matrix.gcc }}
+      # SBOM of the firmware just built, for one H7 copter and one F4 plane:
+      # generate_sbom.py --strict, then BSI TR-03183-2 conformance
+      - name: SBOM of ${{matrix.config}}
+        if: matrix.config == 'CubeOrange-EKF2' || matrix.config == 'fmuv2-plane'
+        env:
+          CI_BUILD_TARGET: ${{matrix.config}}
+        shell: bash
+        run: |
+          git config --global --add safe.directory ${GITHUB_WORKSPACE}
+          PATH="/usr/lib/ccache:/opt/gcc-arm-none-eabi-${{matrix.gcc}}/bin:$PATH"
+          PATH="/github/home/.local/bin:$PATH"
+          case "$CI_BUILD_TARGET" in
+            CubeOrange-EKF2) board=CubeOrange; vehicle=copter; program=arducopter ;;
+            fmuv2-plane) board=fmuv2; vehicle=plane; program=arduplane ;;
+          esac
+          # build_ci.sh builds with fixed git hashes for ccache; relink with
+          # the real ones, which --strict checks against the source tree
+          modules/waf/waf-light $vehicle
+          sbom=build/$board/bin/$program.spdx3.json
+          SOURCE_DATE_EPOCH=$(git log -1 --format=%ct) Tools/scripts/generate_sbom.py \
+              --board $board --program $program --include-elf --strict --report -o $sbom
+          python3 -m pip install --progress-bar off ntia-conformance-checker==6.1.0
+          sbomcheck -s spdx3 -c bsi $sbom | tee sbomcheck.txt
+          grep -q "^Conformant: True" sbomcheck.txt
