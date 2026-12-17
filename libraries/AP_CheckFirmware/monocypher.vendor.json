@@ -1,0 +1,23 @@
+{
+    "name": "Monocypher",
+    "supplier": {
+        "name": "Loup Vaillant",
+        "url": "https://monocypher.org"
+    },
+    "homepage": "https://monocypher.org",
+    "upstream_url": "https://github.com/LoupVaillant/Monocypher",
+    "version": "3.1.2",
+    "upstream_commit": "baca5d31259c598540e4d1284bc8d8f793abf83a",
+    "license": "BSD-2-Clause OR CC0-1.0",
+    "copyright": [
+        "Copyright (c) 2017-2020, Loup Vaillant",
+        "Copyright (c) 2017-2019, Loup Vaillant"
+    ],
+    "files": [
+        "libraries/AP_CheckFirmware/monocypher.cpp",
+        "libraries/AP_CheckFirmware/monocypher.h"
+    ],
+    "local_changes": "src/monocypher.c and src/monocypher.h of tag 3.1.2, added as monocypher.cpp and monocypher.h in c70643f0e7. Differences from the tag: the version line, Argon2 disabled (MONOCYPHER_ARGON2_ENABLE), BLAKE2_NO_UNROLLING set for a smaller bootloader, the loop macro variables renamed, and the extern \"C\" block removed.",
+    "purl": "pkg:github/LoupVaillant/Monocypher@3.1.2",
+    "notes": "upstream_commit is tag 3.1.2."
+}
