@@ -1,0 +1,22 @@
+{
+    "name": "Lua",
+    "supplier": {
+        "name": "Lua.org, PUC-Rio",
+        "url": "https://www.lua.org"
+    },
+    "homepage": "https://www.lua.org",
+    "upstream_url": "https://github.com/lua/lua",
+    "version": "5.3.6",
+    "upstream_commit": "75ea9ccbea7c4886f30da147fb67b693b2624c26",
+    "license": "MIT",
+    "copyright": [
+        "Copyright (C) 1994-2020 Lua.org, PUC-Rio."
+    ],
+    "files": [
+        "libraries/AP_Scripting/lua/**"
+    ],
+    "local_changes": "Added as Lua 5.3.5 in 513e5946bb and patched to 5.3.6 with upstream's commits in 232f6524f6. ArduPilot changes include: the package, coroutine, os, debug and utf8 libraries are not loaded, file I/O goes through AP_Filesystem, precompiled (binary) chunks cannot be loaded, errors use ap_setjmp, gmtime_r replaces gmtime and tmpnam is not used. The git history of libraries/AP_Scripting/lua lists every change.",
+    "purl": "pkg:generic/lua@5.3.6",
+    "cpe": "cpe:2.3:a:lua:lua:5.3.6:*:*:*:*:*:*:*",
+    "notes": "upstream_commit is tag v5.3.6 of github.com/lua/lua, the end of the range 232f6524f6 names."
+}
