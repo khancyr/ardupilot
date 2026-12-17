@@ -1,0 +1,23 @@
+{
+    "name": "Sagetech MXS SDK",
+    "supplier": {
+        "name": "Sagetech",
+        "url": "https://sagetech.com"
+    },
+    "homepage": "https://github.com/Sagetech-Avionics/sagetech-mxs-sdk",
+    "upstream_url": "https://github.com/Sagetech-Avionics/sagetech-mxs-sdk",
+    "version": null,
+    "upstream_commit": null,
+    "license": "Apache-2.0",
+    "copyright": [
+        "Copyright (c) 2020 Sagetech, Inc. All rights reserved.",
+        "Copyright (c) 2021 Sagetech, Inc. All rights reserved.",
+        "Copyright (c) 2020 SoftSolutions, Inc. All rights reserved."
+    ],
+    "files": [
+        "libraries/AP_ADSB/sagetech-sdk/**"
+    ],
+    "local_changes": "A selection of the SDK's functions (see README.md), added in c0b2b679a1; spelling fixes in e117cacbd1.",
+    "purl": null,
+    "notes": "Upstream has no release tags and the commit the files were taken from was not recorded. The closest public upstream state is commit 0b61b8baa46c43ef05611dc3e38d39a71112d123 (2022-04-21), but about 480 lines differ from it beyond whitespace, so no upstream commit is given."
+}
