@@ -1,0 +1,23 @@
+{
+    "name": "Spektrum SRXL2 library",
+    "supplier": {
+        "name": "Horizon Hobby",
+        "url": "https://github.com/SpektrumRC"
+    },
+    "homepage": "https://github.com/SpektrumRC/SRXL2",
+    "upstream_url": "https://github.com/SpektrumRC/SRXL2",
+    "version": null,
+    "upstream_commit": "5242531def5f76fb19c3e0613be2cd1859defbec",
+    "license": "MIT",
+    "copyright": [
+        "Copyright (c) 2019 Horizon Hobby, LLC"
+    ],
+    "files": [
+        "libraries/AP_RCProtocol/spm_srxl.cpp",
+        "libraries/AP_RCProtocol/spm_srxl.h",
+        "libraries/AP_RCProtocol/spm_srxl_config.h"
+    ],
+    "local_changes": "Source/spm_srxl.c and Source/spm_srxl.h added in 68c6a3b03d with an external CRC option (SRXL_CRC_EXTERNAL), the UART as a void pointer, loop variables declared before the loops and the master-only include removed; spm_srxl.c renamed spm_srxl.cpp in 167e1d12d7. Later changes: e6d0e38129, 7a6a62846d, e4ba4cc885, 3501bb7fc3. spm_srxl_config.h is ArduPilot's configuration of the library (upstream has a template in Examples/).",
+    "purl": "pkg:github/SpektrumRC/SRXL2@5242531def5f76fb19c3e0613be2cd1859defbec",
+    "notes": "Upstream has no release tags. The files added in 68c6a3b03d (2020-03-23) match upstream_commit (2020-02-10, the latest upstream commit then) apart from the changes listed."
+}
