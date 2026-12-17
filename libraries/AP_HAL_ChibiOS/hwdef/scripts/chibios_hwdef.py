@@ -127,10 +127,8 @@ class ChibiOSHWDef(hwdef.HWDef):
         # list of WSPI devices
         self.wspi_list = []
 
-        # variables for the ChibiOS build: the dict holds the value of each
-        # one, the list the assignments in order, as passed to make
+        # variables for the ChibiOS build
         self.chibios_build = {}
-        self.build_flags = []
 
         # sensor lists
         self.airspeed_list = []
@@ -151,9 +149,8 @@ class ChibiOSHWDef(hwdef.HWDef):
 
     def set_chibios_build(self, name, value):
         '''set a variable for the ChibiOS build. A later value replaces an
-        earlier one, as on the make command line'''
+        earlier one'''
         self.chibios_build[name] = value
-        self.build_flags.append('%s=%s' % (name, value))
 
     def get_mcu_lib(self, mcu):
         '''get library file for the chosen MCU'''
@@ -3304,9 +3301,7 @@ Please run: Tools/scripts/build_bootloaders.py %s
         # exist in the same directory as the ldscript.ld file we generate.
         self.copy_common_linkerscript(self.get_output_path("common.ld"))
 
-        # CHIBIOS_BUILD_FLAGS is passed to the ChibiOS makefile;
-        # CHIBIOS_BUILD holds the same variables, one value each
-        self.env_vars['CHIBIOS_BUILD_FLAGS'] = ' '.join(self.build_flags)
+        # the variables for the ChibiOS build, see Tools/ardupilotwaf/chibios.py
         self.env_vars['CHIBIOS_BUILD'] = dict(self.chibios_build)
 
 
