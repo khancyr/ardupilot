@@ -18,6 +18,12 @@ The cross reference table of the map (ld --cref) gives the symbol references
 between components; together with the headers each object included this is
 the dependency graph of the components.
 
+The facts of the build itself (commits of the tree and of each submodule,
+compiler, configure options, flags, hwdef files) come from
+build/<board>/sbom_build.json, which waf writes at build time. Without it
+they are read from the source tree and waf's configuration cache when the
+script runs.
+
 The output follows the SPDX 3.0.1 JSON-LD serialisation and the SPDX mapping
 of BSI TR-03183-2 v2.1.0 (creator, timestamp, component creator, name,
 version, filename, SHA-512 of deployable files, executable/archive/structured
@@ -818,6 +824,9 @@ class Generator:
         self.program = args.program
         self.problems = []      # failures under --strict
         self.waf_env = self._read_waf_env()
+        self.record = self._read_build_record()
+        # the flags and configuration as the build used them
+        self.waf_env.update(self.record.get("env", {}))
         self.git_cache = {}
 
     # -- helpers ------------------------------------------------------------
@@ -859,12 +868,37 @@ class Generator:
                     pass
         return env
 
+    def _read_build_record(self):
+        '''the build record waf writes at build time (sbom_build.json), or {}'''
+        path = os.path.join(self.builddir, "sbom_build.json")
+        try:
+            with open(path) as f:
+                record = json.load(f)
+        except OSError:
+            warn("no %s: the build facts are read from the source tree and waf's cache instead" % path)
+            return {}
+        except ValueError as e:
+            raise SbomError("cannot read %s: %s" % (path, e))
+        if record.get("format") != "ardupilot-sbom-build-record" or record.get("version") != 1:
+            raise SbomError("%s is not a build record this script knows" % path)
+        return record
+
     def git_commit(self, path):
-        '''commit the superproject pins for a submodule, or HEAD for "."'''
+        '''commit of a submodule when the firmware was built (or the one the
+        superproject pins, without a build record), or HEAD for "."'''
         if path in self.git_cache:
             return self.git_cache[path]
+        built = self.record.get("submodules", {}).get(path)
         if path == ".":
             commit = run_git(self.srcroot, ["rev-parse", "HEAD"])
+        elif built:
+            commit = built["commit"]
+            if commit != built["pinned"]:
+                self.problem("submodule %s was at %s when the firmware was built, not the pinned %s" % (
+                    path, commit, built["pinned"]))
+            actual = run_git(os.path.join(self.srcroot, path), ["rev-parse", "HEAD"])
+            if commit and actual and actual != commit:
+                self.problem("submodule %s is at %s but the firmware was built with %s" % (path, actual, commit))
         else:
             out = run_git(self.srcroot, ["ls-tree", "HEAD", path])
             commit = None
@@ -878,8 +912,13 @@ class Generator:
         return commit
 
     def built_commit(self):
-        '''the commit the firmware was built from, as ap_version.h records it'''
+        '''the commit the firmware was built from, as the build record or ap_version.h records it'''
         head = self.git_commit(".")
+        built = self.record.get("ardupilot", {}).get("commit")
+        if built:
+            if head != built:
+                self.problem("the firmware was built from commit %s but the source tree is at %s" % (built, head))
+            return built
         try:
             with open(os.path.join(self.builddir, "ap_version.h")) as f:
                 m = re.search(r'#define GIT_VERSION_EXTENDED "([0-9a-f]+)"', f.read())
@@ -898,6 +937,12 @@ class Generator:
     def git_dirty(self):
         out = run_git(self.srcroot, ["status", "--porcelain", "--untracked-files=no", "--ignore-submodules=dirty"])
         return bool(out)
+
+    def built_dirty(self):
+        '''whether the tree had uncommitted changes when the firmware was built (None: unknown)'''
+        if self.record:
+            return self.record.get("ardupilot", {}).get("dirty")
+        return self.git_dirty()
 
     def read(self, relpath):
         with open(os.path.join(self.srcroot, relpath), 'r', errors='replace') as f:
@@ -1446,6 +1491,8 @@ class Generator:
 
     def waf_version(self):
         '''version of the waf in the tree, and the commit its submodule is at'''
+        if self.record.get("waf", {}).get("version"):
+            return self.record["waf"]["version"], self.git_commit("modules/waf")
         try:
             text = self.read("modules/waf/waflib/Context.py")
             version = re.search(r'^WAFVERSION\s*=\s*"([^"]+)"', text, re.M).group(1)
@@ -1456,6 +1503,8 @@ class Generator:
 
     def configure_options(self):
         '''waf options the build was configured with that differ from their defaults'''
+        if "configure_options" in self.record:
+            return [tuple(x) for x in self.record["configure_options"]]
         options = self.waf_env.get("OPTIONS", {})
         code = ("import json, os, sys; sys.path.insert(0, os.path.join(os.getcwd(), 'modules', 'waf'))\n"
                 "from waflib import Context, Options  # noqa: F401 (registers the options context)\n"
@@ -1491,18 +1540,25 @@ class Generator:
         def portable(value):
             if isinstance(value, (list, tuple)):
                 value = " ".join(shlex.quote(str(x)) for x in value)
-            value = str(value).replace(self.builddir, "${BUILDDIR}").replace(self.srcroot, "${SRCROOT}")
+            value = str(value)
+            # the record has the paths of the machine that built the firmware
+            for builddir, srcroot in ((self.record.get("builddir"), self.record.get("srcroot")),
+                                      (self.builddir, self.srcroot)):
+                if builddir:
+                    value = value.replace(builddir, "${BUILDDIR}")
+                if srcroot:
+                    value = value.replace(srcroot, "${SRCROOT}")
             return value
         params = [("board", self.args.board), ("program", self.program)]
         for k, v in self.configure_options():
             params.append(("waf configure --%s" % k.replace("_", "-"), portable(v)))
         for k in ("APJ_BOARD_ID", "APJ_BOARD_TYPE", "CORTEX", "BOARD_FLASH_SIZE", "CPU_FLAGS", "CFLAGS",
-                  "CXXFLAGS", "LINKFLAGS", "DEFINES", "CHIBIOS_BUILD_FLAGS"):
+                  "CXXFLAGS", "LINKFLAGS", "DEFINES", "LIB", "CHIBIOS_BUILD_FLAGS"):
             if k in self.waf_env:
                 params.append((k, portable(self.waf_env[k])))
-        hwdef_dat = self.waf_env.get("HWDEF")
-        if hwdef_dat:
-            params.append(("HWDEF", portable(hwdef_dat)))
+        for k in ("HWDEF", "HWDEF_EXTRA", "HWDEF_FILES"):
+            if self.waf_env.get(k):
+                params.append((k, portable(self.waf_env[k])))
         # the board definition: every #define of hwdef.h except pin and DMA assignments
         try:
             with open(os.path.join(self.builddir, "hwdef.h"), 'r', errors='replace') as f:
@@ -1542,6 +1598,12 @@ class Generator:
         version = self.run_compiler(["--version"])
         if version:
             out["ident"] = version.split('\n')[0]
+        built = self.record.get("compiler", {}).get("ident")
+        if built:
+            if out["ident"] and out["ident"] != built:
+                self.problem("the firmware was built with %s but %s now reports %s" % (built, cc[-1], out["ident"]))
+            out["ident"] = built
+        if out["ident"]:
             out["dist"] = toolchain_distribution(out["ident"])
         full = self.run_compiler(["-dumpfullversion"])
         if full:
@@ -1727,8 +1789,10 @@ class Generator:
 
         # the firmware
         fw_comment = ("%s for board %s, built from ArduPilot commit %s." % (vehicle_name, board, head))
-        if self.git_dirty():
+        if self.built_dirty():
             fw_comment += " The source tree had uncommitted changes."
+            self.problem("the source tree had uncommitted changes when the firmware was built")
+        elif self.git_dirty():
             self.problem("the source tree has uncommitted changes")
         toolchain = self.toolchain_versions()
         if toolchain["ident"]:
@@ -1960,6 +2024,16 @@ class Generator:
                          "its definitions are listed as parameters of the build."))))
         else:
             self.problem("no hwdef.h in %s" % self.builddir)
+        for path in self.waf_env.get("HWDEF_FILES", []):
+            if not os.path.exists(path):
+                self.problem("hwdef file %s not found" % path)
+                continue
+            name = self.canonical(path)
+            build_inputs.append(add(dict(
+                type="software_File", spdxId=spdx_id("File", "hwdef-" + name), name=name,
+                software_primaryPurpose="configuration",
+                verifiedUsing=hashes(path, "sha512"),
+                comment="Board definition file read at configure time to generate hwdef.h.")))
         build_el = dict(type="build_Build", spdxId=spdx_id("Build", "firmware"),
                         build_buildType="https://ardupilot.org/spdx/build-type/waf-chibios/v1",
                         build_buildId="%s-%s-%s" % (head[:12], board, self.program),
