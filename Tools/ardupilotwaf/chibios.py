@@ -8,6 +8,7 @@ Waf tool for ChibiOS build
 
 from waflib import Errors, Logs, Task, Utils, Context
 from waflib.TaskGen import after_method, before_method, feature
+from waflib.extras import gccdeps
 
 import os
 import shutil
@@ -25,29 +26,17 @@ import hal_common
 import chibios_hwdef
 import boards
 
-_dynamic_env_data = {}
-def _load_dynamic_env_data(bld):
-    bldnode = bld.bldnode.make_node('modules/ChibiOS')
-    include_dirs_node = bldnode.find_node('include_dirs')
-    if include_dirs_node is None:
-        _dynamic_env_data['include_dirs'] = []
-        return
-    tmp_str = include_dirs_node.read()
-    tmp_str = tmp_str.replace(';\n','')
-    tmp_str = tmp_str.replace('-I','')  #remove existing -I flags
-    # split, coping with separator
-    idirs = re.split('; ', tmp_str)
+import chibios_sources
 
-    # create unique list, coping with relative paths
-    idirs2 = []
-    for d in idirs:
-        if d.startswith('../'):
-            # relative paths from the make build are relative to BUILDROOT
-            d = os.path.join(bld.env.BUILDROOT, d)
-        d = os.path.normpath(d)
-        if d not in idirs2:
-            idirs2.append(d)
-    _dynamic_env_data['include_dirs'] = idirs2
+def chibios_lists(env):
+    '''the ChibiOS sources and include paths for this board, relative to
+    the top of the tree (see chibios_sources.py)'''
+    build = env.CHIBIOS_BUILD
+    return chibios_sources.sources(build['CHIBIOS_STARTUP_MK'],
+                                   build['CHIBIOS_PLATFORM_MK'],
+                                   build.get('USE_FATFS') == 'yes',
+                                   build.get('USE_USB_MSD') == 'yes',
+                                   env.ENABLE_CRASHDUMP)
 
 @feature('ch_ap_library', 'ch_ap_program')
 @before_method('process_source')
@@ -57,9 +46,9 @@ def ch_dynamic_env(self):
     if self.bld.cmd == 'list':
         return
 
-    if not _dynamic_env_data:
-        _load_dynamic_env_data(self.bld)
-    self.env.append_value('INCLUDES', _dynamic_env_data['include_dirs'])
+    # AP code includes the ChibiOS headers
+    self.env.append_value('INCLUDES', [os.path.join(self.env.SRCROOT, d)
+                                       for d in chibios_lists(self.env)['inc']])
 
 
 class upload_fw(Task.Task):
@@ -667,10 +656,9 @@ def setup_optimization(env):
         OPTIMIZE = "-Os"
     env.CFLAGS += [ OPTIMIZE ]
     env.CXXFLAGS += [ OPTIMIZE ]
-    env.CHIBIOS_BUILD_FLAGS += ' USE_COPT=%s' % OPTIMIZE
+    env.CHIBIOS_OPTIMIZE = OPTIMIZE
 
 def configure(cfg):
-    cfg.find_program('make', var='MAKE')
     #cfg.objcopy = cfg.find_program('%s-%s'%(cfg.env.TOOLCHAIN,'objcopy'), var='OBJCOPY', mandatory=True)
     cfg.find_program('arm-none-eabi-objcopy', var='OBJCOPY')
     env = cfg.env
@@ -694,9 +682,6 @@ def configure(cfg):
     kw = env.AP_LIBRARIES_OBJECTS_KW
     kw['features'] = Utils.to_list(kw.get('features', [])) + ['ch_ap_library']
 
-    env.CH_ROOT = srcpath('modules/ChibiOS')
-    env.AP_HAL_ROOT = srcpath('libraries/AP_HAL_ChibiOS')
-    env.BUILDDIR = bldpath('modules/ChibiOS')
     env.BUILDROOT = bldpath('')
     env.SRCROOT = srcpath('')
     env.PT_DIR = srcpath('Tools/ardupilotwaf/chibios/image')
@@ -706,19 +691,6 @@ def configure(cfg):
     env.TOOLS_SCRIPTS = srcpath('Tools/scripts')
     env.APJ_TOOL = srcpath('Tools/scripts/apj_tool.py')
     env.SERIAL_PORT = srcpath('/dev/serial/by-id/*_STLink*')
-
-    # relative paths to pass to make, relative to directory that make is run from
-    env.CH_ROOT_REL = os.path.relpath(env.CH_ROOT, env.BUILDROOT)
-    env.AP_HAL_REL = os.path.relpath(env.AP_HAL_ROOT, env.BUILDROOT)
-    env.BUILDDIR_REL = os.path.relpath(env.BUILDDIR, env.BUILDROOT)
-
-    mk_custom = srcpath('libraries/AP_HAL_ChibiOS/hwdef/%s/chibios_board.mk' % env.BOARD)
-    mk_common = srcpath('libraries/AP_HAL_ChibiOS/hwdef/common/chibios_board.mk')
-    # see if there is a board specific make file
-    if os.path.exists(mk_custom):
-        env.BOARD_MK = mk_custom
-    else:
-        env.BOARD_MK = mk_common
 
     if cfg.options.default_parameters:
         cfg.msg('Default parameters', cfg.options.default_parameters, color='YELLOW')
@@ -733,7 +705,6 @@ def configure(cfg):
 
     if env.IOMCU_BOOTLOADER:
         # The F1 IOMCU ABI leaves only 4 KiB for ChibiOS and the protocol.
-        env.CHIBIOS_BUILD_FLAGS += ' USE_LTO=yes USE_OPT="-fomit-frame-pointer -ffat-lto-objects"'
         env.CXXFLAGS += ['-flto', '-falign-functions=4']
         env.LINKFLAGS += ['-flto']
 
@@ -753,19 +724,6 @@ def configure(cfg):
     env.ENABLE_CRASHDUMP_FATFS = crashdump_fatfs_enabled
     env.ENABLE_CRASHDUMP_FLASH = crashdump_flash_enabled
     env.ENABLE_CRASHDUMP = crashdump_fatfs_enabled or crashdump_flash_enabled
-
-    if env.DEBUG or env.DEBUG_SYMBOLS:
-        env.CHIBIOS_BUILD_FLAGS += ' ENABLE_DEBUG_SYMBOLS=yes'
-    if env.ENABLE_ASSERTS:
-        env.CHIBIOS_BUILD_FLAGS += ' ENABLE_ASSERTS=yes'
-    if env.ENABLE_MALLOC_GUARD:
-        env.CHIBIOS_BUILD_FLAGS += ' ENABLE_MALLOC_GUARD=yes'
-    if env.ENABLE_STATS:
-        env.CHIBIOS_BUILD_FLAGS += ' ENABLE_STATS=yes'
-    if env.ENABLE_DFU_BOOT and env.BOOTLOADER:
-        env.CHIBIOS_BUILD_FLAGS += ' USE_ASXOPT=-DCRT0_ENTRY_HOOK=TRUE'
-    if env.AP_BOARD_START_TIME:
-        env.CHIBIOS_BUILD_FLAGS += ' AP_BOARD_START_TIME=0x%x' % env.AP_BOARD_START_TIME
 
     if env.HAL_NUM_CAN_IFACES and not env.AP_PERIPH:
         setup_canmgr_build(cfg)
@@ -839,6 +797,163 @@ def generate_hwdef_h(env):
 
     return hwdef_obj
 
+def chibios_flags(env):
+    '''the compiler flags for the ChibiOS sources, as the ChibiOS makefiles
+    used to give them (chibios_board.mk and chibios_common.mk), in their order
+
+    Returns a dict of flag lists for 'c', 'cxx', 'asm' and 'crashcatcher'
+    (the crash dump handler, built with the FPU options as well), each
+    including the include paths. The compiler runs in the board build
+    directory, and the paths are relative to it as they were for make, so
+    __FILE__ and any debug information are unchanged.
+    '''
+    build = env.CHIBIOS_BUILD
+    use_fpu = build.get('USE_FPU') != 'no'
+
+    mcu = ['-mcpu=%s' % build['MCU']]
+    if env.IOMCU_BOOTLOADER:
+        # the F1 IOMCU bootloader: link time optimisation, no function alignment
+        opt = ['-fomit-frame-pointer', '-ffat-lto-objects']
+    else:
+        opt = ['-fomit-frame-pointer', '-falign-functions=16']
+        if env.DEBUG or env.DEBUG_SYMBOLS:
+            opt += ['-g3']
+    opt += ['-ffunction-sections', '-fdata-sections', '-fno-common']
+    if env.IOMCU_BOOTLOADER:
+        opt += ['-flto']
+    fpu_opt = []
+    if use_fpu:
+        fpu_opt = ['-mfloat-abi=hard', '-mfpu=fpv4-sp-d16', '-fsingle-precision-constant']
+    opt += fpu_opt
+
+    fpu_def = ['-DCORTEX_USE_FPU=%s' % ('TRUE' if use_fpu else 'FALSE')]
+    defs = fpu_def + Utils.to_list(build.get('ENV_UDEFS', ''))
+    defs += ['-D%s' % (env.HAL_MAX_STACK_FRAME_SIZE or 'HAL_MAX_STACK_FRAME_SIZE=')]
+    if env.ENABLE_ASSERTS:
+        defs += ['-DHAL_CHIBIOS_ENABLE_ASSERTS']
+    if env.ENABLE_MALLOC_GUARD:
+        defs += ['-DHAL_CHIBIOS_ENABLE_MALLOC_GUARD']
+    if env.ENABLE_STATS:
+        defs += ['-DHAL_ENABLE_THREAD_STATISTICS']
+    if env.AP_BOARD_START_TIME:
+        defs += ['-DAP_BOARD_START_TIME=0x%x' % env.AP_BOARD_START_TIME]
+
+    thumb = ['-DTHUMB_PRESENT', '-mno-thumb-interwork', '-DTHUMB_NO_INTERWORKING']
+    thumb_mode = ['-mthumb', '-DTHUMB']
+
+    rel = lambda path: os.path.relpath(os.path.join(env.SRCROOT, path), env.BUILDROOT)
+    includes = ['-I.'] + ['-I' + rel(d) for d in chibios_lists(env)['inc']]
+
+    # the Picolibc headers reach only the C++ sources: make took the C
+    # flags' optimisation level from waf's command line, which replaced
+    # the makefile's addition of the Picolibc headers
+    cxx_system = Utils.to_list(env.PICOLIBC_CXX_SYSTEM_FLAGS)
+
+    c = (mcu + opt + [env.CHIBIOS_OPTIMIZE] +
+         ['-Wall', '-Wextra', '-Wundef', '-Wstrict-prototypes', '-Werror'] +
+         defs + ['-D_ARDUPILOT_'] + thumb + thumb_mode + includes)
+    cxx = (mcu + opt + ['-fno-rtti', '-std=gnu++11'] + cxx_system +
+           ['-Wall', '-Wextra', '-Wundef', '-Werror'] +
+           defs + thumb + thumb_mode + includes)
+
+    asm = mcu + fpu_def
+    if build.get('COPY_VECTORS_TO_RAM') == 'yes':
+        asm += ['-DCRT0_INIT_VECTORS=1']
+    if env.ENABLE_DFU_BOOT and env.BOOTLOADER:
+        asm += ['-DCRT0_ENTRY_HOOK=TRUE']
+    if env.ENABLE_ASSERTS:
+        asm += ['-DHAL_CHIBIOS_ENABLE_ASSERTS']
+    asm += thumb + ['-mthumb']
+    crashcatcher = asm + fpu_opt + thumb_mode + includes
+    asm += thumb_mode + includes
+
+    return {'c': c, 'cxx': cxx, 'asm': asm, 'crashcatcher': crashcatcher}
+
+def chibios_library(bld):
+    '''build libch.a from the ChibiOS sources, and the crash dump handler'''
+    env = bld.env
+    lists = chibios_lists(env)
+    flags = chibios_flags(env)
+    # waf's header dependency tracking needs its flag on C and C++
+    deps = Utils.to_list(env.GCCDEPS_FLAGS or gccdeps.gccdeps_flags)
+
+    def nodes(paths):
+        return [bld.srcnode.find_node(p) for p in paths]
+
+    def compile_env(cflags=(), cxxflags=(), asflags=()):
+        e = env.derive()
+        e.detach()
+        e.CFLAGS = list(cflags) + deps
+        e.CXXFLAGS = list(cxxflags) + deps
+        e.ASFLAGS = list(asflags)
+        e.DEFINES = []
+        e.INCLUDES = []
+        e.CPPFLAGS = []
+        # assemble through the compiler, which preprocesses .S files
+        e.AS = env.CC
+        e.AS_SRC_F = []
+        e.AS_TGT_F = ['-c', '-o']
+        return e
+
+    # libch.a members in the makefiles' order: assembler, C, C++
+    bld(name='ChibiOS_lib',
+        features='asm c cxx cstlib ch_lib ch_objects',
+        source=nodes(lists['asm'] + lists['csrc'] + lists['cppsrc']),
+        target='modules/ChibiOS/ch',
+        env=compile_env(flags['c'], flags['cxx'], flags['asm']),
+        group='dynamic_sources')
+
+    if env.ENABLE_CRASHDUMP:
+        bld.objects(name='ChibiOS_crashcatcher',
+                    features='asm ch_objects',
+                    source=nodes([chibios_sources.CRASHCATCHER_ASM]),
+                    env=compile_env(asflags=flags['crashcatcher']),
+                    group='dynamic_sources')
+
+@feature('ch_objects')
+@after_method('process_source')
+@before_method('apply_link')
+def ch_object_names(self):
+    '''name the objects modules/ChibiOS/obj/<name>.o, as the ChibiOS
+    makefiles did: the assembler records the object's name in the
+    symbol table, so the firmware ELF stays the same'''
+    objdir = self.bld.bldnode.make_node('modules/ChibiOS/obj')
+    for tsk in self.compiled_tasks:
+        name = os.path.splitext(tsk.inputs[0].name)[0] + '.o'
+        tsk.outputs = [objdir.find_or_declare(name)]
+
+@feature('ch_lib')
+@after_method('process_source')
+def ch_lib_usb_msd_flags(self):
+    '''ChibiOS fills the fixed-width USB MSD serial number without a
+    trailing NUL: turn that warning off for that file only'''
+    for tsk in self.compiled_tasks:
+        if tsk.inputs[0].name == 'hal_usb_msd.c':
+            tsk.env = tsk.env.derive()
+            cflags = list(tsk.env.CFLAGS)
+            cflags.insert(cflags.index('-Werror') + 1, '-Wno-unterminated-string-initialization')
+            tsk.env.CFLAGS = cflags
+
+@feature('ch_ap_program')
+@after_method('apply_link')
+def ch_link_chibios(self):
+    '''link the firmware after libch.a and the crash dump handler are
+    built, and again when either changes'''
+    lib = self.bld.get_tgen_by_name('ChibiOS_lib')
+    lib.post()
+    self.link_task.set_run_after(lib.link_task)
+    self.link_task.dep_nodes.extend(lib.link_task.outputs)
+    if self.env.ENABLE_CRASHDUMP:
+        # the handler is linked as an object, ahead of the others, so it
+        # overrides ChibiOS's weak fault handler
+        crash = self.bld.get_tgen_by_name('ChibiOS_crashcatcher')
+        crash.post()
+        obj = crash.compiled_tasks[0].outputs[0]
+        self.link_task.set_run_after(crash.compiled_tasks[0])
+        self.link_task.dep_nodes.append(obj)
+        self.link_task.env = self.link_task.env.derive()
+        self.link_task.env.append_value('LINKFLAGS', [obj.path_from(self.bld.bldnode)])
+
 def pre_build(bld):
     '''pre-build hook to change dynamic sources'''
     if bld.env.HAL_NUM_CAN_IFACES:
@@ -853,53 +968,7 @@ def build(bld):
     if not bld.env.PICOLIBC:
         os.environ['CCACHE_IGNOREOPTIONS'] = '--specs=nano.specs --specs=nosys.specs'
     
-    # one set of variables for every call into the ChibiOS makefiles.  lib
-    # runs pass again and both write include_dirs, so a variable only one of
-    # them has changes that file after waf has hashed it; ENABLE_CRASHDUMP,
-    # which adds AP_HAL to the include path, did exactly that
-    make_vars = "BUILDDIR='${BUILDDIR_REL}' BUILDROOT='${BUILDROOT}' CHIBIOS='${CH_ROOT_REL}' AP_HAL=${AP_HAL_REL} ${CHIBIOS_BUILD_FLAGS} ${HAL_MAX_STACK_FRAME_SIZE}"
-    if bld.env.ENABLE_CRASHDUMP:
-        make_vars += " ENABLE_CRASHDUMP=yes"
-
-    bld(
-        # create the file modules/ChibiOS/include_dirs
-        rule="%s '${MAKE}' pass -f '${BOARD_MK}'" % make_vars,
-        group='dynamic_sources',
-        target=bld.bldnode.find_or_declare('modules/ChibiOS/include_dirs')
-    )
-
-    bld(
-        # create the file chibios_flags.h: every ChibiOS object depends on
-        # it, so a change to the variables rebuilds them
-        rule="echo // BUILD_FLAGS: %s > chibios_flags.h" % make_vars,
-        group='dynamic_sources',
-        target=bld.bldnode.find_or_declare('chibios_flags.h')
-    )
-    
-    common_src = [bld.bldnode.find_or_declare('hwdef.h'),
-                  bld.bldnode.find_or_declare('hw.dat'),
-                  bld.bldnode.find_or_declare('ldscript.ld'),
-                  bld.bldnode.find_or_declare('common.ld'),
-                  bld.bldnode.find_or_declare('modules/ChibiOS/include_dirs')]
-    common_src += bld.path.ant_glob('libraries/AP_HAL_ChibiOS/hwdef/common/*.[ch]')
-    common_src += bld.path.ant_glob('libraries/AP_HAL_ChibiOS/hwdef/common/*.mk')
-    common_src += bld.path.ant_glob('libraries/AP_HAL_ChibiOS/hwdef/common/CrashCatcher_armv7m_asm.S')
-    common_src += bld.path.ant_glob('modules/ChibiOS/os/hal/**/*.[ch]')
-    common_src += bld.path.ant_glob('modules/ChibiOS/os/hal/**/*.mk')
-    if bld.env.ROMFS_FILES:
-        common_src += [bld.bldnode.find_or_declare('ap_romfs_embedded.h')]
-
-    ch_targets = [bld.bldnode.find_or_declare('modules/ChibiOS/libch.a')]
-    if bld.env.ENABLE_CRASHDUMP:
-        ch_targets += [bld.bldnode.find_or_declare('modules/ChibiOS/obj/CrashCatcher_armv7m_asm.o')]
-    ch_task = bld(
-        # build libch.a from ChibiOS sources and hwdef.h
-        rule="%s '${MAKE}' -j%u lib -f '${BOARD_MK}'" % (make_vars, bld.options.jobs),
-        group='dynamic_sources',
-        source=common_src,
-        target=ch_targets
-    )
-    ch_task.name = "ChibiOS_lib"
+    chibios_library(bld)
     DSP_LIBS = {
         'cortex-m4' : 'libarm_cortexM4lf_math.a',
         'cortex-m7' : 'libarm_cortexM7lfdp_math.a',
@@ -907,6 +976,7 @@ def build(bld):
     if bld.env.CORTEX in DSP_LIBS:
         libname = DSP_LIBS[bld.env.CORTEX]
         # we need to copy the library on cygwin as it doesn't handle linking outside build tree
+        bld.bldnode.make_node('modules/ChibiOS').mkdir()
         shutil.copyfile(os.path.join(bld.env.SRCROOT,'libraries/AP_GyroFFT/CMSIS_5/lib',libname),
                         os.path.join(bld.env.BUILDROOT,'modules/ChibiOS/libDSP.a'))
         bld.env.LIB += ['DSP']
@@ -916,9 +986,6 @@ def build(bld):
         # take precedence. Retain the toolchain math library with Picolibc libc.
         bld.env.LIB += [bld.env.PICOLIBC_STDCXX or 'stdc++_nano', 'm', 'c']
     bld.env.LIBPATH += ['modules/ChibiOS/']
-    if bld.env.ENABLE_CRASHDUMP:
-        # Link the handler directly so it overrides ChibiOS's weak fault handler.
-        bld.env.LINKFLAGS += ['modules/ChibiOS/obj/CrashCatcher_armv7m_asm.o']
     # list of functions that will be wrapped to move them out of libc into our
     # own code
     wraplist = ['sscanf', 'fprintf', 'snprintf', 'vsnprintf', 'vasprintf', 'asprintf', 'vprintf', 'scanf', 'printf', 'fiprintf']

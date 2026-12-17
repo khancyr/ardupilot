@@ -6,7 +6,6 @@ Build the pinned Picolibc sources directly with Waf.
 """
 
 import os
-import shlex
 import subprocess
 
 from ardupilotwaf import host_path
@@ -536,13 +535,7 @@ def configure(cfg):
         cfg.env.append_value('CPPFLAGS', no_fortify)
         cfg.env.PICOLIBC_C_SYSTEM_FLAGS = c_system_flags
         cfg.env.PICOLIBC_INCLUDE_DIRS = public_include_dirs
-        cfg.env.CHIBIOS_BUILD_FLAGS = (
-            cfg.env.get_flat('CHIBIOS_BUILD_FLAGS') +
-            ' PICOLIBC_C_INCLUDE_FLAGS="%s"' %
-            ' '.join(shlex.quote(flag) for flag in c_system_flags) +
-            ' PICOLIBC_CXX_INCLUDE_FLAGS="%s"' %
-            ' '.join(shlex.quote(flag) for flag in cxx_system_flags)
-        )
+        cfg.env.PICOLIBC_CXX_SYSTEM_FLAGS = cxx_system_flags
     else:
         cfg.env.PICOLIBC_LIB = board_build.make_node('modules/picolibc-sitl/libpicolibc.a').abspath()
         cfg.env.append_value('CFLAGS', '-DAP_PICOLIBC_SITL_ENABLED=1')
