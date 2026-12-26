@@ -191,7 +191,19 @@ static NOINLINE T wrap_period(const T angle, const T period)
     // fmodf for float, fmod for double: no promotion to double
     static_assert(std::is_same<decltype(std::fmod(angle, period)), T>::value,
                   "std::fmod must use the T overload");
-    T res = std::fmod(angle, period);
+    T res;
+    if (angle >= 0 && angle < 2 * period) {
+        // fmod would give exactly this: angle, or angle - period, which
+        // is exact for an angle in [period, 2*period) (Sterbenz lemma)
+        res = angle < period ? angle : angle - period;
+    } else if (angle < 0 && angle > -period) {
+        res = angle;
+    } else if (angle < -period && angle > -2 * period) {
+        res = angle + period;
+    } else {
+        // beyond two periods, -period (fmod gives -0), NaN or infinity
+        res = std::fmod(angle, period);
+    }
     if (res < 0) {
         res += period;
         // rounding can turn a tiny negative res into exactly the period
