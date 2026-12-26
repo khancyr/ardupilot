@@ -191,7 +191,12 @@ static NOINLINE T wrap_period(const T angle, const T period)
     // fmodf for float, fmod for double: no promotion to double
     static_assert(std::is_same<decltype(std::fmod(angle, period)), T>::value,
                   "std::fmod must use the T overload");
-    T res = std::fmod(angle, period);
+    T res = angle;
+    // fmod returns any angle in (-period, period) unchanged: only call
+    // it outside (also for NaN)
+    if (!(angle > -period && angle < period)) {
+        res = std::fmod(angle, period);
+    }
     if (res < 0) {
         res += period;
         // rounding can turn a tiny negative res into exactly the period
